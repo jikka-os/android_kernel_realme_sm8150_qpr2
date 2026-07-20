@@ -628,24 +628,64 @@ static void synaptics_enable_fingerprint_underscreen(void * chip_data, uint32_t 
         int ret = 0;
         struct chip_data_s3706 *chip_info = (struct chip_data_s3706 *)chip_data;
 
-        touch_i2c_write_byte(chip_info->client, 0xff, 0x4);
+        /*
+         * Screen-off / deep-sleep path may call this while the TP I2C bus
+         * (or F51 page) is not ready. A failed F51_CUSTOM_CTRL20 access
+         * used to log -EIO (-5) and still keep hammering I2C (page switch,
+         * force-update checkCMD loops), which aborts freeze and stucks
+         * suspend. Fail fast and ignore the error so sleep can complete.
+         */
+        ret = touch_i2c_write_byte(chip_info->client, 0xff, 0x4);
+        if (ret < 0) {
+                TPD_INFO("%s: page select failed (%d), skip F51_CUSTOM_CTRL20\n",
+                         __func__, ret);
+                return;
+        }
+
         ret = touch_i2c_read_byte(chip_info->client, chip_info->reg_info.F51_CUSTOM_CTRL20);
-        if (ret != enable)
-            ret = touch_i2c_write_byte(chip_info->client, chip_info->reg_info.F51_CUSTOM_CTRL20, enable);                    /*open gesture for fingerprint under screen*/
+        if (ret < 0) {
+                TPD_INFO("%s :F51_CUSTOM_CTRL20 is %d (bus fail, abort)\n",
+                         __func__, ret);
+                touch_i2c_write_byte(chip_info->client, 0xff, 0x0);
+                return;
+        }
+
+        if (ret != enable) {
+                ret = touch_i2c_write_byte(chip_info->client,
+                                           chip_info->reg_info.F51_CUSTOM_CTRL20,
+                                           enable); /* open gesture for UDFPS */
+                if (ret < 0) {
+                        TPD_INFO("%s: write F51_CUSTOM_CTRL20 failed (%d)\n",
+                                 __func__, ret);
+                        touch_i2c_write_byte(chip_info->client, 0xff, 0x0);
+                        return;
+                }
+        }
 
         ret = touch_i2c_read_byte(chip_info->client, chip_info->reg_info.F51_CUSTOM_CTRL20);
         TPD_INFO("%s :F51_CUSTOM_CTRL20 is %d\n", __func__, ret);
+        if (ret < 0) {
+                touch_i2c_write_byte(chip_info->client, 0xff, 0x0);
+                return;
+        }
 
         if (!enable) {
                 chip_info->is_fp_down = false;
                 if (chip_info->force_update_needed) {
                         chip_info->force_update_needed = false;
-                        touch_i2c_write_byte(chip_info->client, 0xff, 0x01);        /* page 1*/
-                        touch_i2c_write_byte(chip_info->client, chip_info->reg_info.F54_ANALOG_COMMAND_BASE, 0x04);    /* force update*/
+                        ret = touch_i2c_write_byte(chip_info->client, 0xff, 0x01); /* page 1*/
+                        if (ret < 0)
+                                goto page0_out;
+                        ret = touch_i2c_write_byte(chip_info->client,
+                                                   chip_info->reg_info.F54_ANALOG_COMMAND_BASE,
+                                                   0x04); /* force update*/
+                        if (ret < 0)
+                                goto page0_out;
                         checkCMD(chip_info, 30);
                         TPD_INFO("do force update\n");
                 }
         }
+page0_out:
         touch_i2c_write_byte(chip_info->client, 0xff, 0x0);
 
         return;
@@ -663,22 +703,38 @@ static int synaptics_enable_black_gesture(struct chip_data_s3706 *chip_info, boo
                 TPD_INFO("%s: select page failed ret = %d\n", __func__, ret);
                 return -1;
         }
-        touch_i2c_read_block(chip_info->client, chip_info->reg_info.F12_2D_CTRL20, 3, &(report_gesture_ctrl_buf[0x0]));
+        ret = touch_i2c_read_block(chip_info->client, chip_info->reg_info.F12_2D_CTRL20, 3, &(report_gesture_ctrl_buf[0x0]));
+        if (ret < 0) {
+                TPD_INFO("%s: read F12_2D_CTRL20 failed ret = %d\n", __func__, ret);
+                return -1;
+        }
         if (enable) {
                 report_gesture_ctrl_buf[2] |= 0x02;
                 if (!chip_info->report_120hz_support) {
                     ret = touch_i2c_write_byte(chip_info->client, chip_info->reg_info.F01_RMI_CTRL02, 0x3);                 /*set doze interval to 30ms*/
+                    if (ret < 0)
+                            return ret;
                 }
         } else  {
                 report_gesture_ctrl_buf[2] &= 0xfd;
                 if (!chip_info->report_120hz_support) {
                     ret = touch_i2c_write_byte(chip_info->client, chip_info->reg_info.F01_RMI_CTRL02, 0x1);                 /*set doze interval to 10ms*/
+                    if (ret < 0)
+                            return ret;
                 }
         }
 
-        touch_i2c_write_block(chip_info->client, chip_info->reg_info.F12_2D_CTRL20, 3, &(report_gesture_ctrl_buf[0x0]));
+        ret = touch_i2c_write_block(chip_info->client, chip_info->reg_info.F12_2D_CTRL20, 3, &(report_gesture_ctrl_buf[0x0]));
+        if (ret < 0) {
+                TPD_INFO("%s: write F12_2D_CTRL20 failed ret = %d\n", __func__, ret);
+                return -1;
+        }
         wakeup_gesture_enable_buf = 0xef;   /* all kinds of gesture except triangle*/
-        touch_i2c_write_byte(chip_info->client, chip_info->reg_info.F12_2D_CTRL27, wakeup_gesture_enable_buf);
+        ret = touch_i2c_write_byte(chip_info->client, chip_info->reg_info.F12_2D_CTRL27, wakeup_gesture_enable_buf);
+        if (ret < 0) {
+                TPD_INFO("%s: write F12_2D_CTRL27 failed ret = %d\n", __func__, ret);
+                return -1;
+        }
 
         return 0;
 }
@@ -1181,6 +1237,16 @@ static int checkCMD(struct chip_data_s3706 *chip_info, int retry_time)
         do {
                 msleep(10); /*wait 10ms*/
                 ret = touch_i2c_read_byte(chip_info->client, chip_info->reg_info.F54_ANALOG_COMMAND_BASE);
+                /*
+                 * touch_i2c_read_byte returns -EIO on bus failure. Masking a
+                 * negative errno with 0x07 yields a positive "busy" value and
+                 * used to spin retry_time*3 * 10ms (e.g. ~900ms) during suspend
+                 * freeze — enough to abort deep sleep. Bail on I2C errors.
+                 */
+                if (ret < 0) {
+                        TPD_INFO("checkCMD i2c error ret=%d flag_err=%d\n", ret, flag_err);
+                        return -1;
+                }
                 ret = ret & 0x07;
                 flag_err++;
         }while((ret > 0x00) && (flag_err < retry_time * 3));
@@ -1200,6 +1266,12 @@ static int checkCMD_for_finger(struct chip_data_s3706 *chip_info)
         do {
                 msleep(10); /*wait 10ms*/
                 ret = touch_i2c_read_byte(chip_info->client, chip_info->reg_info.F54_ANALOG_COMMAND_BASE);
+                if (ret < 0) {
+                        TPD_INFO("checkCMD_for_finger i2c error ret=%d flag_err=%d\n",
+                                 ret, flag_err);
+                        /* Do not reset on dead bus — reset + MODE_NORMAL more I2C/sleep. */
+                        return -1;
+                }
                 flag_err++;
         }while((ret > 0x00) && (flag_err < SPURIOUS_FP_BASE_DATA_RETRY));
         TPD_INFO("checkCMD error ret is %x flag_err is %d\n", ret, flag_err);
@@ -5555,14 +5627,29 @@ static void synaptics_enable_gesture_mask(void *chip_data, uint32_t enable)
         int ret = -1, gesture_mask = 0;
         struct chip_data_s3706 *chip_info = (struct chip_data_s3706 *)chip_data;
 
-        touch_i2c_write_byte(chip_info->client, 0xff, 0x4);
+        ret = touch_i2c_write_byte(chip_info->client, 0xff, 0x4);
+        if (ret < 0) {
+                TPD_INFO("%s: page select failed (%d)\n", __func__, ret);
+                return;
+        }
         gesture_mask = touch_i2c_read_byte(chip_info->client, chip_info->reg_info.F51_CUSTOM_CTRL20);
+        if (gesture_mask < 0) {
+                TPD_INFO("%s :F51_CUSTOM_CTRL20 is %d (bus fail, abort)\n",
+                         __func__, gesture_mask);
+                touch_i2c_write_byte(chip_info->client, 0xff, 0x0);
+                return;
+        }
         if (enable) {
                 gesture_mask &= 0x01;   /* enable all gesture*/
         } else {
                 gesture_mask |= 0x80;   /* mask all gesture */
         }
         ret = touch_i2c_write_byte(chip_info->client, chip_info->reg_info.F51_CUSTOM_CTRL20, gesture_mask);
+        if (ret < 0) {
+                TPD_INFO("%s: write F51_CUSTOM_CTRL20 failed (%d)\n", __func__, ret);
+                touch_i2c_write_byte(chip_info->client, 0xff, 0x0);
+                return;
+        }
         ret = touch_i2c_read_byte(chip_info->client, chip_info->reg_info.F51_CUSTOM_CTRL20);
         TPD_INFO("%s :F51_CUSTOM_CTRL20 is %d\n", __func__, ret);
         touch_i2c_write_byte(chip_info->client, 0xff, 0x0);

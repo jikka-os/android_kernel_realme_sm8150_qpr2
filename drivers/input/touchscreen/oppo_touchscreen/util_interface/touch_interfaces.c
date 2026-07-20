@@ -53,7 +53,7 @@ int touch_i2c_continue_read(struct i2c_client *client, unsigned short length, un
             retval = length;
             break;
         }
-        msleep(20);
+        usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
     }
     if (retry == MAX_I2C_RETRY_TIME) {
         TPD_INFO("%s: I2C read over retry limit\n", __func__);
@@ -104,7 +104,7 @@ int touch_i2c_read_block(struct i2c_client *client, u16 addr, unsigned short len
             retval = length;
             break;
         }
-        msleep(20);
+        usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
     }
     if (retry == MAX_I2C_RETRY_TIME) {
         dev_err(&client->dev, "%s: I2C read over retry limit\n", __func__);
@@ -205,7 +205,7 @@ int touch_i2c_read_block(struct i2c_client *client, u16 addr, unsigned short len
             retval = length;
             break;
         }
-        msleep(20);
+        usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
     }
     if (retry == MAX_I2C_RETRY_TIME) {
         TPD_INFO("%s: I2C read over retry limit\n", __func__);
@@ -243,7 +243,7 @@ int touch_i2c_continue_write(struct i2c_client *client, unsigned short length, u
             retval = length;
             break;
         }
-        msleep(20);
+        usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
     }
     if (retry == MAX_I2C_RETRY_TIME) {
         TPD_INFO("%s: I2C write over retry limit\n", __func__);
@@ -294,7 +294,7 @@ int touch_i2c_write_block(struct i2c_client *client, u16 addr, unsigned short le
             retval = length;
             break;
         }
-        msleep(20);
+        usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
     }
     if (retry == MAX_I2C_RETRY_TIME) {
         TPD_INFO("%s: I2C write over retry limit\n", __func__);
@@ -386,7 +386,7 @@ int touch_i2c_write_block(struct i2c_client *client, u16 addr, unsigned short le
             retval = length;
             break;
         }
-        msleep(20);
+        usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
     }
     if (retry == MAX_I2C_RETRY_TIME) {
         TPD_INFO("%s: I2C write over retry limit\n", __func__);
@@ -546,7 +546,7 @@ int touch_i2c_read(struct i2c_client *client, char *writebuf, int writelen, char
                     retval = 2;
                     break;
                 }
-                msleep(20);
+                usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
             }
         } else {
             struct i2c_msg msgs[] = {
@@ -563,7 +563,7 @@ int touch_i2c_read(struct i2c_client *client, char *writebuf, int writelen, char
                     retval = 1;
                     break;
                 }
-                msleep(20);
+                usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
             }
         }
 
@@ -613,7 +613,7 @@ int touch_i2c_write(struct i2c_client *client, char *writebuf, int writelen)
                 retval = 1;
                 break;
             }
-            msleep(20);
+            usleep_range(2000, 3000); /* fail-fast: was msleep(20), blocks freeze */
         }
         if (retry == MAX_I2C_RETRY_TIME) {
             TPD_INFO("%s: i2c_transfer(write) over retry limit\n", __func__);

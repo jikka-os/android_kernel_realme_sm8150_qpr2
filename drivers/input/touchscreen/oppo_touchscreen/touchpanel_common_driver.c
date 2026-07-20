@@ -174,6 +174,8 @@ void operate_mode_switch(struct touchpanel_data *ts)
     if (ts->is_suspended) {
         if (ts->black_gesture_support || ts->fingerprint_underscreen_support) {
             if ((ts->gesture_enable & 0x01) == 1 || ts->fp_enable) {
+                int ret;
+
                 if (ts->single_tap_support && ts->ts_ops->enable_single_tap) {
                     if (ts->gesture_enable == 3) {
                         ts->ts_ops->enable_single_tap(ts->chip_data, true);
@@ -181,10 +183,22 @@ void operate_mode_switch(struct touchpanel_data *ts)
                         ts->ts_ops->enable_single_tap(ts->chip_data, false);
                     }
                 }
-                ts->ts_ops->mode_switch(ts->chip_data, MODE_GESTURE, true);
+                /*
+                 * UDFPS/gesture setup on suspend can hit a dead TP I2C bus
+                 * (F51_CUSTOM_CTRL20 -EIO). If MODE_GESTURE fails, fall back
+                 * to MODE_SLEEP so we do not leave IRQ-active half-state that
+                 * spam-aborts freeze/deep-sleep.
+                 */
+                ret = ts->ts_ops->mode_switch(ts->chip_data, MODE_GESTURE, true);
+                if (ret < 0) {
+                    TPD_INFO("%s: MODE_GESTURE failed (%d) while suspended, force MODE_SLEEP\n",
+                             __func__, ret);
+                    ts->ts_ops->mode_switch(ts->chip_data, MODE_SLEEP, true);
+                    return;
+                }
                 if (ts->mode_switch_type == SEQUENCE)
                     ts->ts_ops->mode_switch(ts->chip_data, MODE_NORMAL, true);
-                if (ts->fingerprint_underscreen_support)
+                if (ts->fingerprint_underscreen_support && ts->ts_ops->enable_fingerprint)
                     ts->ts_ops->enable_fingerprint(ts->chip_data, !!ts->fp_enable);
                 if (((ts->gesture_enable & 0x01) != 1) && ts->ts_ops->enable_gesture_mask)
                     ts->ts_ops->enable_gesture_mask(ts->chip_data, 0);
