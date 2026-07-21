@@ -31,6 +31,25 @@
 
 static struct chip_data_s3706 *g_chip_info = NULL;
 extern int tp_register_times;
+extern struct touchpanel_data *g_tp;
+
+/* I2C dead while screen-off: stop IRQ storm so freeze/deep-sleep can finish. */
+static void synaptics_bus_fail_disable_irq_suspended(void)
+{
+        if (!g_tp || !g_tp->irq || g_tp->bus_fail_irq_off)
+                return;
+
+        /*
+         * Gesture/UDFPS path uses enable_irq_wake and leaves IRQ enabled.
+         * Level/uncleared INT + dead bus → continuous irq/touchpa (~60 Hz)
+         * which aborts freeze even without synaptics_reset.
+         */
+        disable_irq_wake(g_tp->irq);
+        disable_irq_nosync(g_tp->irq);
+        g_tp->bus_fail_irq_off = true;
+        TPD_INFO("%s: bus fail while suspended — TP IRQ disabled for freeze\n",
+                 __func__);
+}
 static int synaptics_get_chip_info(void *chip_data);
 static int synaptics_mode_switch(void *chip_data, work_mode mode, bool flag);
 static int checkCMD(struct chip_data_s3706 *chip_info, int retry_time);
@@ -452,12 +471,13 @@ static u8 synaptics_trigger_reason(void *chip_data, int gesture_enable, int is_s
                 TPD_INFO("%s, i2c read error, ret = %d\n", __func__, ret);
                 /*
                  * Screen-off gesture/UDFPS keeps IRQ armed. I2C -EIO here used
-                 * to return IRQ_EXCEPTION → tp_exception_handle → synaptics_reset
-                 * (msleep 90+) on irq/xxx-touchpa, which aborts freeze/deep sleep.
-                 * While suspended, ignore — never reset.
+                 * to return IRQ_EXCEPTION → reset (msleep 90+). Even with IGNORE,
+                 * uncleared INT storms ~60 Hz and aborts freeze. Disable IRQ once.
                  */
-                if (is_suspended)
+                if (is_suspended) {
+                        synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
+                }
                 return IRQ_EXCEPTION;
         }
         device_status = ret & 0xff;
@@ -465,8 +485,10 @@ static u8 synaptics_trigger_reason(void *chip_data, int gesture_enable, int is_s
 
         if (device_status) {
                 TPD_INFO("%s, interrupt_status = 0x%x, device_status = 0x%x\n", __func__, interrupt_status, device_status);
-                if (is_suspended)
+                if (is_suspended) {
+                        synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
+                }
                 return IRQ_EXCEPTION;
         }
         if (interrupt_status & 0x04) {
@@ -505,9 +527,10 @@ static u32 synaptics_u32_trigger_reason(void *chip_data, int gesture_enable, int
         ret = touch_i2c_read_word(chip_info->client, chip_info->reg_info.F01_RMI_DATA_BASE);
         if (ret < 0) {
                 TPD_INFO("%s, i2c read error, ret = %d\n", __func__, ret);
-                /* See synaptics_trigger_reason: no IRQ_EXCEPTION while suspended. */
-                if (is_suspended)
+                if (is_suspended) {
+                        synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
+                }
                 return IRQ_EXCEPTION;
         }
         device_status = ret & 0xff;
@@ -515,8 +538,10 @@ static u32 synaptics_u32_trigger_reason(void *chip_data, int gesture_enable, int
 
         if (device_status) {
                 TPD_INFO("%s, interrupt_status = 0x%x, device_status = 0x%x\n", __func__, interrupt_status, device_status);
-                if (is_suspended)
+                if (is_suspended) {
+                        synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
+                }
                 return IRQ_EXCEPTION;
         }
         if (interrupt_status & 0x04) {
