@@ -716,6 +716,7 @@ struct touchpanel_data {
 
     bool external_touch_status;                         /*shows external key status*/
     bool i2c_ready;                                     /*i2c resume status*/
+    bool bus_fail_irq_off;                              /*TP IRQ disabled after I2C fail while suspended*/
     bool is_headset_checked;                            /*state of headset or usb*/
     bool is_usb_checked;                                /*state of charger or usb*/
     bool is_wireless_checked;                           /*state of wireless charger*/

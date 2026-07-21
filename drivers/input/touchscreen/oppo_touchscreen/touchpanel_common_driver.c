@@ -7501,10 +7501,16 @@ void tp_i2c_resume(struct touchpanel_data *ts)
         if ((ts->gesture_enable & 0x01) == 1 || ts->fp_enable) {
             /*disable gpio wake system through intterrupt*/
             disable_irq_wake(ts->irq);
+            /* bus_fail path may have disabled IRQ while suspended */
+            if (ts->bus_fail_irq_off) {
+                enable_irq(ts->irq);
+                ts->bus_fail_irq_off = false;
+            }
             goto OUT;
         }
     }
     enable_irq(ts->irq);
+    ts->bus_fail_irq_off = false;
 
 OUT:
     ts->i2c_ready = true;
@@ -7537,12 +7543,17 @@ void tp_i2c_resume(struct touchpanel_data *ts)
         if ((ts->gesture_enable & 0x01) == 1 || ts->fp_enable) {
             /*disable gpio wake system through intterrupt*/
             disable_irq_wake(ts->irq);
+            if (ts->bus_fail_irq_off) {
+                enable_irq(ts->irq);
+                ts->bus_fail_irq_off = false;
+            }
             if (ts->new_set_irq_wake_support) {
                 goto OUT;
             }
         }
     }
     enable_irq(ts->irq);
+    ts->bus_fail_irq_off = false;
 
 OUT:
     ts->i2c_ready = true;
