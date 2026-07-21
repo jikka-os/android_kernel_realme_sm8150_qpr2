@@ -450,6 +450,14 @@ static u8 synaptics_trigger_reason(void *chip_data, int gesture_enable, int is_s
         ret = touch_i2c_read_word(chip_info->client, chip_info->reg_info.F01_RMI_DATA_BASE);
         if (ret < 0) {
                 TPD_INFO("%s, i2c read error, ret = %d\n", __func__, ret);
+                /*
+                 * Screen-off gesture/UDFPS keeps IRQ armed. I2C -EIO here used
+                 * to return IRQ_EXCEPTION → tp_exception_handle → synaptics_reset
+                 * (msleep 90+) on irq/xxx-touchpa, which aborts freeze/deep sleep.
+                 * While suspended, ignore — never reset.
+                 */
+                if (is_suspended)
+                        return IRQ_IGNORE;
                 return IRQ_EXCEPTION;
         }
         device_status = ret & 0xff;
@@ -457,6 +465,8 @@ static u8 synaptics_trigger_reason(void *chip_data, int gesture_enable, int is_s
 
         if (device_status) {
                 TPD_INFO("%s, interrupt_status = 0x%x, device_status = 0x%x\n", __func__, interrupt_status, device_status);
+                if (is_suspended)
+                        return IRQ_IGNORE;
                 return IRQ_EXCEPTION;
         }
         if (interrupt_status & 0x04) {
@@ -495,6 +505,9 @@ static u32 synaptics_u32_trigger_reason(void *chip_data, int gesture_enable, int
         ret = touch_i2c_read_word(chip_info->client, chip_info->reg_info.F01_RMI_DATA_BASE);
         if (ret < 0) {
                 TPD_INFO("%s, i2c read error, ret = %d\n", __func__, ret);
+                /* See synaptics_trigger_reason: no IRQ_EXCEPTION while suspended. */
+                if (is_suspended)
+                        return IRQ_IGNORE;
                 return IRQ_EXCEPTION;
         }
         device_status = ret & 0xff;
@@ -502,6 +515,8 @@ static u32 synaptics_u32_trigger_reason(void *chip_data, int gesture_enable, int
 
         if (device_status) {
                 TPD_INFO("%s, interrupt_status = 0x%x, device_status = 0x%x\n", __func__, interrupt_status, device_status);
+                if (is_suspended)
+                        return IRQ_IGNORE;
                 return IRQ_EXCEPTION;
         }
         if (interrupt_status & 0x04) {
