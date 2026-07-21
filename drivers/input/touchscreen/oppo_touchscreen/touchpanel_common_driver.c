@@ -395,6 +395,18 @@ static void tp_exception_handle(struct touchpanel_data *ts)
         return;
     }
 
+    /*
+     * While screen-off (is_suspended), IRQ exception used to call full chip
+     * reset + operate_mode_switch (gesture re-enable) on the touch IRQ thread.
+     * That runs msleep(90+) and more I2C, so freeze aborts with
+     * "One or more tasks refusing to freeze" (irq/xxx-touchpa). Skip entirely.
+     */
+    if (ts->is_suspended) {
+        TPD_INFO("%s: skip reset/mode_switch while suspended (freeze-safe)\n",
+                 __func__);
+        return;
+    }
+
     ts->ts_ops->reset(ts->chip_data);    // after reset, all registers set to default
     operate_mode_switch(ts);
 
