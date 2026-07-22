@@ -32,27 +32,10 @@
 static struct chip_data_s3706 *g_chip_info = NULL;
 extern int tp_register_times;
 extern struct touchpanel_data *g_tp;
-
-/* I2C dead while screen-off: stop IRQ storm so freeze/deep-sleep can finish. */
-static void synaptics_bus_fail_disable_irq_suspended(void)
-{
-        if (!g_tp || !g_tp->irq || g_tp->bus_fail_irq_off)
-                return;
-
-        /*
-         * Gesture/UDFPS path uses enable_irq_wake and leaves IRQ enabled.
-         * Level/uncleared INT + dead bus → continuous irq/touchpa (~60 Hz)
-         * which aborts freeze even without synaptics_reset.
-         */
-        disable_irq_wake(g_tp->irq);
-        disable_irq_nosync(g_tp->irq);
-        g_tp->bus_fail_irq_off = true;
-        TPD_INFO("%s: bus fail while suspended — TP IRQ disabled for freeze\n",
-                 __func__);
-}
 static int synaptics_get_chip_info(void *chip_data);
 static int synaptics_mode_switch(void *chip_data, work_mode mode, bool flag);
 static int checkCMD(struct chip_data_s3706 *chip_info, int retry_time);
+static void synaptics_bus_fail_disable_irq_suspended(void);
 
 /*******Part0:LOG TAG Declear********************/
 
@@ -78,6 +61,26 @@ static int checkCMD(struct chip_data_s3706 *chip_info, int retry_time);
                         printk(a, ##arg);\
                 }\
         }while(0)
+
+/* I2C dead while screen-off: stop IRQ storm so freeze/deep-sleep can finish.
+ * Must live after TPD_INFO macro (clang -Werror=implicit-function-declaration).
+ */
+static void synaptics_bus_fail_disable_irq_suspended(void)
+{
+        if (!g_tp || !g_tp->irq || g_tp->bus_fail_irq_off)
+                return;
+
+        /*
+         * Gesture/UDFPS path uses enable_irq_wake and leaves IRQ enabled.
+         * Level/uncleared INT + dead bus -> continuous irq/touchpa (~60 Hz)
+         * which aborts freeze even without synaptics_reset.
+         */
+        disable_irq_wake(g_tp->irq);
+        disable_irq_nosync(g_tp->irq);
+        g_tp->bus_fail_irq_off = true;
+        TPD_INFO("%s: bus fail while suspended - TP IRQ disabled for freeze\n",
+                 __func__);
+}
 
 /*******Part1:Call Back Function implement*******/
 
