@@ -477,7 +477,7 @@ static u8 synaptics_trigger_reason(void *chip_data, int gesture_enable, int is_s
                  * to return IRQ_EXCEPTION → reset (msleep 90+). Even with IGNORE,
                  * uncleared INT storms ~60 Hz and aborts freeze. Disable IRQ once.
                  */
-                if (is_suspended) {
+                if (is_suspended || (g_tp && g_tp->suspend_state == TP_SUSPEND_EARLY_EVENT)) {
                         synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
                 }
@@ -488,7 +488,7 @@ static u8 synaptics_trigger_reason(void *chip_data, int gesture_enable, int is_s
 
         if (device_status) {
                 TPD_INFO("%s, interrupt_status = 0x%x, device_status = 0x%x\n", __func__, interrupt_status, device_status);
-                if (is_suspended) {
+                if (is_suspended || (g_tp && g_tp->suspend_state == TP_SUSPEND_EARLY_EVENT)) {
                         synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
                 }
@@ -530,7 +530,12 @@ static u32 synaptics_u32_trigger_reason(void *chip_data, int gesture_enable, int
         ret = touch_i2c_read_word(chip_info->client, chip_info->reg_info.F01_RMI_DATA_BASE);
         if (ret < 0) {
                 TPD_INFO("%s, i2c read error, ret = %d\n", __func__, ret);
-                if (is_suspended) {
+                /*
+                 * Screen-off gesture/UDFPS keeps IRQ armed. I2C -EIO here used
+                 * to return IRQ_EXCEPTION → reset (msleep 90+). Even with IGNORE,
+                 * uncleared INT storms ~60 Hz and aborts freeze. Disable IRQ once.
+                 */
+                if (is_suspended || (g_tp && g_tp->suspend_state == TP_SUSPEND_EARLY_EVENT)) {
                         synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
                 }
@@ -541,7 +546,7 @@ static u32 synaptics_u32_trigger_reason(void *chip_data, int gesture_enable, int
 
         if (device_status) {
                 TPD_INFO("%s, interrupt_status = 0x%x, device_status = 0x%x\n", __func__, interrupt_status, device_status);
-                if (is_suspended) {
+                if (is_suspended || (g_tp && g_tp->suspend_state == TP_SUSPEND_EARLY_EVENT)) {
                         synaptics_bus_fail_disable_irq_suspended();
                         return IRQ_IGNORE;
                 }
