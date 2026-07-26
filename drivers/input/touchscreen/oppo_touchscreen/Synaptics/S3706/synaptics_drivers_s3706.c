@@ -1315,6 +1315,7 @@ static int checkCMD_for_finger(struct chip_data_s3706 *chip_info)
                         /* Do not reset on dead bus — reset + MODE_NORMAL more I2C/sleep. */
                         return -1;
                 }
+                ret = ret & 0x07;
                 flag_err++;
         }while((ret > 0x00) && (flag_err < SPURIOUS_FP_BASE_DATA_RETRY));
         TPD_INFO("checkCMD error ret is %x flag_err is %d\n", ret, flag_err);
