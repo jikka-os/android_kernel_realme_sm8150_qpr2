@@ -4958,6 +4958,7 @@ static DEVICE_ATTR(duration, S_IWUSR | S_IRUGO, aw8697_duration_show, aw8697_dur
 static DEVICE_ATTR(activate, S_IWUSR | S_IRUGO, aw8697_activate_show, aw8697_activate_store);
 static DEVICE_ATTR(activate_mode, S_IWUSR | S_IRUGO, aw8697_activate_mode_show, aw8697_activate_mode_store);
 static DEVICE_ATTR(index, S_IWUSR | S_IRUGO, aw8697_index_show, aw8697_index_store);
+static DEVICE_ATTR(waveform_index, S_IWUSR | S_IRUGO, aw8697_index_show, aw8697_index_store);
 static DEVICE_ATTR(vmax, S_IWUSR | S_IRUGO, aw8697_vmax_show, aw8697_vmax_store);
 static DEVICE_ATTR(gain, S_IWUSR | S_IRUGO, aw8697_gain_show, aw8697_gain_store);
 static DEVICE_ATTR(seq, S_IWUSR | S_IRUGO, aw8697_seq_show, aw8697_seq_store);
@@ -4997,6 +4998,7 @@ static struct attribute *aw8697_vibrator_attributes[] = {
     &dev_attr_activate.attr,
     &dev_attr_activate_mode.attr,
     &dev_attr_index.attr,
+    &dev_attr_waveform_index.attr,
     &dev_attr_vmax.attr,
     &dev_attr_gain.attr,
     &dev_attr_seq.attr,
