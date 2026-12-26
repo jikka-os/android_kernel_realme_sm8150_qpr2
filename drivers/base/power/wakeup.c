@@ -11,6 +11,7 @@
 #include <linux/sched/signal.h>
 #include <linux/capability.h>
 #include <linux/export.h>
+#include <linux/moduleparam.h>
 #include <linux/suspend.h>
 #include <linux/seq_file.h>
 #include <linux/debugfs.h>
@@ -577,12 +578,38 @@ static bool wakeup_source_not_registered(struct wakeup_source *ws)
  * core of the event by incrementing the counter of of wakeup events being
  * processed.
  */
+static char jikka_wl_blocker[256] = "DIAG_WS;qcom_rx_wakelock;wlan_pno_wl;wlan_ipa";
+module_param_string(wl_blocker, jikka_wl_blocker, sizeof(jikka_wl_blocker), 0644);
+
+static bool jikka_is_wl_blocked(const char *name)
+{
+	const char *p = jikka_wl_blocker;
+	size_t nlen;
+
+	if (!name || !*name || !*p)
+		return false;
+	nlen = strlen(name);
+	while (*p) {
+		const char *sep = strchr(p, ';');
+		size_t tlen = sep ? (size_t)(sep - p) : strlen(p);
+		if (tlen == nlen && strncmp(p, name, nlen) == 0)
+			return true;
+		if (!sep)
+			break;
+		p = sep + 1;
+	}
+	return false;
+}
+
 static void wakeup_source_activate(struct wakeup_source *ws)
 {
 	unsigned int cec;
 
 	if (WARN_ONCE(wakeup_source_not_registered(ws),
 			"unregistered wakeup source\n"))
+		return;
+
+	if (jikka_is_wl_blocked(ws->name))
 		return;
 
 	ws->active = true;
